@@ -4,6 +4,13 @@
 
 このドキュメントは、VueFes Japan 2025のプレゼンテーション（`2025-10-25-vuefes-ja.pdf`）で紹介されたCLIコマンドと、現在のVite DevToolsの実装状況を評価します。
 
+> **更新履歴**
+> - 2024-12: v0.0.0-alpha.19対応（upstream 1b65b11）
+>   - CLI実装がcli-commands.tsに分離
+>   - buildコマンドの実装が進展（依然として最後にエラー）
+>   - `--ui`フラグは依然として未実装
+> - 初版: v0.0.0-alpha.6対応（upstream 8f2fc0e）
+
 ## プレゼンテーションで紹介されたコマンド
 
 以下のコマンドがプレゼンテーションで紹介されました：
@@ -23,13 +30,15 @@ vite lib --ui
 
 ### 実装されているコマンド
 
-現在（v0.0.0-alpha.6）、以下のコマンドのみが実装されています：
+現在（v0.0.0-alpha.19）、以下のコマンドのみが実装されています：
 
 #### 1. `vite-devtools` (デフォルトコマンド)
 
 **用途**: スタンドアロンDevToolsサーバーを起動
 
-**実装場所**: `packages/core/src/node/cli.ts:69-109`
+**実装場所**:
+- エントリー: `packages/core/src/node/cli.ts:21-30`
+- 実装: `packages/core/src/node/cli-commands.ts:25-63`
 
 **使用方法**:
 ```bash
@@ -66,7 +75,9 @@ vite-devtools --no-open
 
 **用途**: DevToolsの静的ビルドを生成
 
-**実装場所**: `packages/core/src/node/cli.ts:22-67`
+**実装場所**:
+- エントリー: `packages/core/src/node/cli.ts:11-19`
+- 実装: `packages/core/src/node/cli-commands.ts:73-110`
 
 **使用方法**:
 ```bash
@@ -91,17 +102,24 @@ vite-devtools build --outDir dist/devtools
 vite-devtools build --base /my-app/devtools/
 ```
 
-**動作**:
-1. DevToolsコンテキストを作成
-2. 静的ファイルをコピー
-3. RPC関数のダンプを生成（`.vdt-rpc-dump.json`）
-4. 接続設定を生成（`.vdt-connection.json`）
+**動作** (v0.0.0-alpha.19で改善):
+1. DevToolsコンテキストを作成（`startStandaloneDevTools`）
+2. 出力ディレクトリを作成・クリーンアップ
+3. クライアントスタンドアロンファイルをコピー
+4. 各ビューの静的ファイルをコピー
+5. 接続設定を生成（`.vdt-connection.json`）
+6. staticタイプのRPC関数のダンプを生成（`.vdt-rpc-dump.json`）
 
 **⚠️ 注意**:
-現在の実装は完全ではなく、実行時にエラーをスローします：
+v0.0.0-alpha.19でも最後にエラーをスローしますが、実際のビルド処理は完了しています：
 ```javascript
 throw new Error('[Vite DevTools] Build mode of Vite DevTools is not yet complete')
 ```
+
+**v0.0.0-alpha.6からの改善点**:
+- 実際のファイルコピーとRPCダンプ生成が動作するようになった
+- 出力ディレクトリの自動クリーンアップ
+- 複数のビュー（staticDirs）のサポート
 
 ## 未実装のコマンド
 
@@ -194,7 +212,7 @@ throw new Error('[Vite DevTools] Build mode of Vite DevTools is not yet complete
 
 ## 実装の進捗状況
 
-### 現在の焦点（v0.0.0-alpha.6）
+### 現在の焦点（v0.0.0-alpha.19）
 
 ✅ **完了**:
 - スタンドアロンDevToolsサーバー
@@ -202,14 +220,17 @@ throw new Error('[Vite DevTools] Build mode of Vite DevTools is not yet complete
 - Rolldownビルド分析
 - WebSocket RPC通信
 - Nuxt UIアプリケーション
+- Vite 8対応
+- ターミナルサポート
+- グラフセレクター（モジュール/チャンク）
 
 🚧 **進行中**:
-- 静的ビルドモード（部分的実装）
+- 静的ビルドモード（ほぼ完成、エラースローのみ残存）
 - ビルド時検査の改善
 
 ⏸️ **保留**:
 - 開発モード統合（Vite full-bundler待ち）
-- `--ui`フラグサポート
+- `--ui`フラグサポート（Viteコア側の拡張が必要）
 - webextパッケージ
 
 ### 将来の計画
@@ -291,11 +312,11 @@ vite-devtools build --outDir public/devtools
 | `vite fmt --ui` | ❌ 未実装 | `pnpm lint --fix` |
 | `vite lib --ui` | ❌ 未実装 | 通常のライブラリモード |
 | `vite-devtools` | ✅ 実装済み | - |
-| `vite-devtools build` | 🚧 部分実装 | - |
+| `vite-devtools build` | 🚧 ほぼ完成 | 最後にエラースロー |
 
 ### 評価結論
 
-**プレゼンテーションで紹介されたコマンドは、このコードベース（v0.0.0-alpha.6）では利用できません。**
+**プレゼンテーションで紹介されたコマンドは、このコードベース（v0.0.0-alpha.19）では利用できません。**
 
 これらは将来的な機能提案であり、実装には：
 1. Viteコア側の拡張が必要
@@ -309,40 +330,54 @@ vite-devtools build --outDir public/devtools
 
 ## 参考情報
 
-### CLI実装コード
+### CLI実装コード（v0.0.0-alpha.19）
 
 ```typescript
 // packages/core/src/node/cli.ts
+// v0.0.0-alpha.19でcli-commands.tsに実装が分離
 
 import cac from 'cac'
+import { build, start } from './cli-commands'
 
 const cli = cac('vite-devtools')
+
+// buildコマンド
+cli
+  .command('build', 'Build devtools with current config file for static hosting')
+  .option('--root <root>', 'Root directory', { default: process.cwd() })
+  .option('--config <config>', 'Vite config file')
+  .option('--base <baseURL>', 'Base URL for deployment', { default: '/' })
+  .option('--outDir <dir>', 'Output directory', { default: '.vite-devtools' })
+  .action(build)
 
 // デフォルトコマンド
 cli
   .command('', 'Start devtools')
-  .option('--root <root>', 'Root directory')
+  .option('--root <root>', 'Root directory', { default: process.cwd() })
   .option('--config <config>', 'Vite config file')
-  .option('--host <host>', 'Host')
-  .option('--port <port>', 'Port')
-  .option('--open', 'Open browser')
-  .action(async (options) => {
-    // ... 実装
-  })
-
-// buildコマンド
-cli
-  .command('build', 'Build devtools')
-  .option('--root <root>', 'Root directory')
-  .option('--config <config>', 'Vite config file')
-  .option('--base <baseURL>', 'Base URL')
-  .option('--outDir <dir>', 'Output directory')
-  .action(async (options) => {
-    // ... 実装（未完成）
-  })
+  .option('--host <host>', 'Host', { default: '127.0.0.1' })
+  .option('--port <port>', 'Port', { default: 9999 })
+  .option('--open', 'Open browser', { default: true })
+  .action(start)
 
 cli.help()
 cli.parse()
+```
+
+```typescript
+// packages/core/src/node/cli-commands.ts (抜粋)
+
+export async function start(options: StartOptions) {
+  const devtools = await startStandaloneDevTools({ cwd: options.root })
+  const { h3 } = await createDevToolsMiddleware({...})
+  // HTTP/WSサーバー起動
+}
+
+export async function build(options: BuildOptions) {
+  const devtools = await startStandaloneDevTools({...})
+  // 静的ファイルコピー、RPCダンプ生成
+  throw new Error('[Vite DevTools] Build mode of Vite DevTools is not yet complete')
+}
 ```
 
 ### 関連Issue

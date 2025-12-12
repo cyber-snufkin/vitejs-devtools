@@ -13,6 +13,8 @@
 │  │   @vitejs/devtools  │    │ @vitejs/devtools-kit│    │@vitejs/devtools │  │
 │  │      (core)         │    │       (kit)         │    │     -rpc        │  │
 │  │   packages/core     │    │   packages/kit      │    │  packages/rpc   │  │
+│  │                     │    │                     │    │                 │  │
+│  │ [サーバー/CLI/基盤] │    │   [型定義/共通API]  │    │  [birpcラッパー]│  │
 │  └──────────┬──────────┘    └──────────┬──────────┘    └────────┬────────┘  │
 │             │                          │                        │           │
 │             └──────────────────────────┼────────────────────────┘           │
@@ -20,34 +22,44 @@
 │                          ┌─────────────▼─────────────┐                      │
 │                          │  @vitejs/devtools-vite   │                      │
 │                          │      packages/vite        │                      │
-│                          │    (Nuxt UI + Plugin)     │                      │
+│                          │                           │                      │
+│                          │ [Nuxt UI / Viteプラグイン │                      │
+│                          │  / Rolldown統合]          │                      │
 │                          └───────────────────────────┘                      │
 │                                                                              │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
+### パッケージ役割一覧
+
+| パッケージ | npm名 | 役割 |
+|-----------|-------|------|
+| core | @vitejs/devtools | サーバー起動、CLI、WebSocket管理、ホスト機能 |
+| kit | @vitejs/devtools-kit | 共通型定義、クライアントAPI、ユーティリティ |
+| rpc | @vitejs/devtools-rpc | birpcラッパー、RPC通信の抽象化 |
+| vite | @vitejs/devtools-vite | Nuxt UIアプリ、Viteプラグイン、Rolldown統合 |
+
 ## パッケージ依存関係
 
 ```
-                    ┌──────────────┐
-                    │  devtools    │
-                    │   (core)     │
-                    └──────┬───────┘
-                           │ uses
-              ┌────────────┼────────────┐
-              │            │            │
-              ▼            ▼            ▼
-        ┌──────────┐ ┌──────────┐ ┌──────────┐
-        │   kit    │ │   rpc    │ │  vite    │
-        │(utils/   │ │(birpc    │ │(UI +     │
-        │ types)   │ │ wrapper) │ │ Plugin)  │
-        └──────────┘ └──────────┘ └────┬─────┘
+                    ┌────────────────────────────────────┐
+                    │           devtools (core)          │
+                    │  サーバー起動・CLI・ホスト機能管理  │
+                    └──────────────────┬─────────────────┘
                                        │ uses
-                                       ▼
-                                 ┌──────────┐
-                                 │   kit    │
-                                 │   rpc    │
-                                 └──────────┘
+              ┌────────────────────────┼────────────────────────┐
+              │                        │                        │
+              ▼                        ▼                        ▼
+        ┌──────────────┐    ┌──────────────┐    ┌──────────────────────────┐
+        │     kit      │    │     rpc      │    │      vite                │
+        │  型定義・API │    │ birpcラッパー │    │ Nuxt UI・Viteプラグイン  │
+        │  ユーティリティ│    │  RPC抽象化   │    │   Rolldown統合           │
+        └──────────────┘    └──────────────┘    └────────────┬─────────────┘
+                                                             │ uses
+                                                             ▼
+                                                      ┌──────────┐
+                                                      │ kit, rpc │
+                                                      └──────────┘
 ```
 
 ## データフロー
@@ -98,61 +110,58 @@
 ```
 packages/core/
 ├── src/
-│   ├── node/                      # Node.js サーバーサイド
-│   │   ├── cli.ts                 # CLI エントリーポイント
-│   │   ├── cli-commands.ts        # CLI コマンド定義
-│   │   ├── context.ts             # DevToolsContext
-│   │   ├── server.ts              # HTTP/WS サーバー
-│   │   ├── ws.ts                  # WebSocket管理
-│   │   ├── standalone.ts          # スタンドアロンモード
-│   │   │
-│   │   ├── host-docks.ts          # ドック機能ホスト
-│   │   ├── host-functions.ts      # RPC関数ホスト
-│   │   ├── host-terminals.ts      # ターミナルホスト [NEW]
-│   │   ├── host-views.ts          # ビューホスト
-│   │   │
-│   │   ├── plugins/               # Viteプラグイン
-│   │   │   ├── index.ts
-│   │   │   └── server.ts
-│   │   │
-│   │   └── rpc/                   # RPC関数定義
-│   │       ├── internal/          # 内部API [NEW]
-│   │       │   ├── docks-list.ts
-│   │       │   ├── docks-on-launch.ts
-│   │       │   ├── rpc-server-list.ts
-│   │       │   ├── terminals-list.ts
-│   │       │   └── terminals-read.ts
-│   │       └── public/            # 公開API [NEW]
-│   │           ├── open-in-editor.ts
-│   │           └── open-in-finder.ts
+│   ├── client/                    # クライアントサイド
+│   │   ├── inject/                # スクリプト注入
+│   │   ├── standalone/            # スタンドアロンUI
+│   │   └── webcomponents/         # Web Components
+│   │       ├── components/        # UIコンポーネント
+│   │       │   ├── Dock.vue
+│   │       │   ├── DockEntry.vue      [NEW]
+│   │       │   ├── DockIcon.vue       [NEW]
+│   │       │   ├── DockPanel.vue
+│   │       │   ├── FloatingTooltip.vue [NEW]
+│   │       │   ├── icons/
+│   │       │   │   ├── VitePlus.vue   [NEW]
+│   │       │   │   └── VitePlusCore.vue [NEW]
+│   │       │   ├── ViewBuiltinTerminalPanel.vue [NEW]
+│   │       │   ├── ViewBuiltinTerminals.vue     [NEW]
+│   │       │   ├── ViewCustomRenderer.vue       [NEW]
+│   │       │   └── ViewLauncher.vue   [NEW]
+│   │       │
+│   │       ├── state/             # 状態管理 [NEW]
+│   │       │   ├── context.ts
+│   │       │   ├── docks.ts
+│   │       │   ├── floating-tooltip.ts
+│   │       │   ├── setup-script.ts
+│   │       │   └── terminals.ts
+│   │       │
+│   │       └── utils/
+│   │           └── PersistedDomViewsManager.ts [NEW]
 │   │
-│   └── client/                    # クライアントサイド
-│       ├── inject/                # スクリプト注入
-│       ├── standalone/            # スタンドアロンUI
-│       └── webcomponents/         # Web Components
-│           ├── components/        # UIコンポーネント
-│           │   ├── Dock.vue
-│           │   ├── DockEntry.vue      [NEW]
-│           │   ├── DockIcon.vue       [NEW]
-│           │   ├── DockPanel.vue
-│           │   ├── FloatingTooltip.vue [NEW]
-│           │   ├── ViewBuiltinTerminals.vue    [NEW]
-│           │   ├── ViewBuiltinTerminalPanel.vue [NEW]
-│           │   ├── ViewCustomRenderer.vue       [NEW]
-│           │   ├── ViewLauncher.vue   [NEW]
-│           │   └── icons/
-│           │       ├── VitePlus.vue   [NEW]
-│           │       └── VitePlusCore.vue [NEW]
-│           │
-│           ├── state/             # 状態管理 [NEW]
-│           │   ├── context.ts
-│           │   ├── docks.ts
-│           │   ├── floating-tooltip.ts
-│           │   ├── setup-script.ts
-│           │   └── terminals.ts
-│           │
-│           └── utils/
-│               └── PersistedDomViewsManager.ts [NEW]
+│   └── node/                      # Node.js サーバーサイド
+│       ├── cli-commands.ts        # CLI コマンド定義
+│       ├── cli.ts                 # CLI エントリーポイント
+│       ├── context.ts             # DevToolsContext
+│       ├── host-docks.ts          # ドック機能ホスト
+│       ├── host-functions.ts      # RPC関数ホスト
+│       ├── host-terminals.ts      # ターミナルホスト [NEW]
+│       ├── host-views.ts          # ビューホスト
+│       ├── plugins/               # Viteプラグイン
+│       │   ├── index.ts
+│       │   └── server.ts
+│       ├── rpc/                   # RPC関数定義
+│       │   ├── internal/          # 内部API [NEW]
+│       │   │   ├── docks-list.ts
+│       │   │   ├── docks-on-launch.ts
+│       │   │   ├── rpc-server-list.ts
+│       │   │   ├── terminals-list.ts
+│       │   │   └── terminals-read.ts
+│       │   └── public/            # 公開API [NEW]
+│       │       ├── open-in-editor.ts
+│       │       └── open-in-finder.ts
+│       ├── server.ts              # HTTP/WS サーバー
+│       ├── standalone.ts          # スタンドアロンモード
+│       └── ws.ts                  # WebSocket管理
 ```
 
 ### 2. packages/kit（@vitejs/devtools-kit）
