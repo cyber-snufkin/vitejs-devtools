@@ -4,6 +4,15 @@
 
 このドキュメントは、Vite DevToolsを拡張するカスタムプラグインの開発方法をまとめたものです。DevToolsプラグインを作成することで、独自のRPC関数、UIタブ、データ分析機能を追加できます。
 
+> **更新履歴**
+> - 2024-12: v0.0.0-alpha.19対応（upstream 1b65b11）
+>   - ⚠️ **破壊的変更**: クライアントスクリプトAPI刷新
+>   - イベントシステム導入
+>   - カスタムレンダラーサポート
+>   - `ctx.clientRpc`登録サポート
+>   - RPC関数配置変更（internal/public分離）
+> - 初版: v0.0.0-alpha.6対応（upstream 8f2fc0e）
+
 ## プラグインとは
 
 Vite DevToolsでは、「プラグイン」は以下の2つの意味があります：
@@ -1037,6 +1046,119 @@ packages/vite/src/node/
 - 既存のプラグイン実装（packages/vite/src/node/plugin.ts）を参照
 - RPC関数の実装例（packages/vite/src/node/rpc/functions/）を確認
 - 独自の分析機能を実装してDevToolsを拡張
+
+## 破壊的変更 (v0.0.0-alpha.19)
+
+v0.0.0-alpha.19で以下の破壊的変更が行われました。既存のプラグインをアップグレードする際は注意してください。
+
+### クライアントスクリプトAPI刷新
+
+**変更内容**: クライアントスクリプトのAPIが全面的に刷新されました。
+
+**旧API**:
+```typescript
+// v0.0.0-alpha.6以前
+ctx.docks.register({
+  id: 'my-view',
+  type: 'iframe',
+  // クライアントスクリプトは毎回実行
+})
+```
+
+**新API**:
+```typescript
+// v0.0.0-alpha.19以降
+// クライアントスクリプトは1回のみ実行
+// 状態変更はイベントで検知
+```
+
+### イベントシステム導入
+
+**変更内容**: クライアントスクリプトは1回のみ実行され、状態変更はイベントで通知されます。
+
+**新しいイベントファイル**: `packages/kit/src/types/events.ts`
+
+```typescript
+// イベントを購読
+ctx.on('dock:update', (entry) => {
+  // ドックエントリーが更新された
+})
+```
+
+### DockClientScriptコンテキスト変更
+
+**変更内容**: `DockClientScript`のコンテキストAPIが変更されました。
+
+**新しいファイル**: `packages/kit/src/client/client-script.ts`
+
+### カスタムレンダラーサポート
+
+**新機能**: 独自のUIレンダラーを定義できるようになりました。
+
+**UIコンポーネント**: `ViewCustomRenderer.vue`
+
+```typescript
+ctx.docks.register({
+  id: 'my-custom-view',
+  type: 'custom-renderer',
+  renderer: MyCustomRenderer,
+})
+```
+
+### `ctx.clientRpc` 登録サポート
+
+**新機能**: クライアント側RPCを登録できるようになりました。
+
+**新しいファイル**: `packages/kit/src/client/rpc.ts`
+
+```typescript
+// クライアント側でRPC関数を定義
+ctx.clientRpc.register({
+  name: 'my-client-function',
+  handler: async () => { /* ... */ }
+})
+```
+
+### RPC関数配置変更
+
+**変更内容**: RPC関数が`internal/`と`public/`に分離されました。
+
+**旧構造**:
+```
+packages/core/src/node/rpc/
+├── list-rpc-functions.ts
+├── list-dock-entries.ts
+├── open-in-editor.ts
+└── open-in-finder.ts
+```
+
+**新構造**:
+```
+packages/core/src/node/rpc/
+├── internal/
+│   ├── rpc-server-list.ts      (旧: list-rpc-functions.ts)
+│   ├── docks-list.ts           (新規)
+│   ├── docks-on-launch.ts      (新規)
+│   ├── terminals-list.ts       (新規)
+│   └── terminals-read.ts       (新規)
+└── public/
+    ├── open-in-editor.ts
+    └── open-in-finder.ts
+```
+
+### 移行ガイド
+
+1. **クライアントスクリプトの更新**:
+   - 毎回実行される前提のコードをイベントベースに変更
+   - `ctx.on()`でイベントを購読
+
+2. **RPC関数のインポートパス更新**:
+   - `vite:core:list-dock-entries` → 内部APIに変更
+   - 公開APIは`public/`配下を参照
+
+3. **カスタムレンダラーへの移行**:
+   - iframeからカスタムレンダラーへの移行を検討
+   - より統合されたUXを提供可能
 
 ## 参考リンク
 
